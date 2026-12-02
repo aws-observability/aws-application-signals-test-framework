@@ -11,6 +11,17 @@ on:
       validation-result:
         required: true
         type: string
+      # When true, failures outside the validation stage (setup steps, or a test job that
+      # never produced a result) are published as DependencyError instead of Failure.
+      publish-dependency-error:
+        required: false
+        type: boolean
+        default: false
+      # 'validation' once the test job finished setup; empty or 'setup' otherwise.
+      reached-stage:
+        required: false
+        type: string
+        default: ''
     outputs:
       job-started:
         value: ${{ jobs.publish-result.outputs.job-started }}
@@ -23,6 +34,7 @@ env:
   E2E_TEST_AWS_REGION: ${{ inputs.aws-region }}
   CALLER_WORKFLOW_NAME: ${{ inputs.caller-workflow-name }}
   VALIDATION_RESULT: ${{ inputs.validation-result }}
+  REACHED_STAGE: ${{ inputs.reached-stage }}
   E2E_TEST_ACCOUNT_ID: ${{ secrets.APPLICATION_SIGNALS_E2E_TEST_ACCOUNT_ID }}
   E2E_TEST_ROLE_NAME: ${{ secrets.APPLICATION_SIGNALS_E2E_TEST_ROLE_NAME }}
 
@@ -54,18 +66,24 @@ jobs:
           role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/${{ env.E2E_TEST_ROLE_NAME }}
           aws-region: ${{ env.E2E_TEST_AWS_REGION }}
 
+      # Without publish-dependency-error: Failure=1 for any result other than success.
+      # With it: Failure=1 only when the test reached validation and failed. A failure before that
+      # (tool downloads, cluster setup) or a test job that never ran publishes DependencyError=1 instead.
       - name: Publish metric on test result
-        run: |          
+        run: |
           if [ "${{ env.VALIDATION_RESULT }}" = "success" ]; then
-            aws cloudwatch put-metric-data --namespace 'ADOT/GitHubActions' \
-            --metric-name Failure \
-            --dimensions repository=${{ github.repository }},branch=${{ github.ref_name }},workflow=${{ env.CALLER_WORKFLOW_NAME }} \
-            --value 0.0 \
-            --region ${{ env.E2E_TEST_AWS_REGION }}
+            failure=0.0; dependency_error=0.0
+          elif [ "${{ inputs.publish-dependency-error }}" != "true" ] || [ "${{ env.REACHED_STAGE }}" = "validation" ]; then
+            failure=1.0; dependency_error=0.0
           else
-            aws cloudwatch put-metric-data --namespace 'ADOT/GitHubActions' \
-            --metric-name Failure \
-            --dimensions repository=${{ github.repository }},branch=${{ github.ref_name }},workflow=${{ env.CALLER_WORKFLOW_NAME }} \
-            --value 1.0 \
-            --region ${{ env.E2E_TEST_AWS_REGION }}
+            failure=0.0; dependency_error=1.0
           fi
+          dimensions='[{"Name":"repository","Value":"${{ github.repository }}"},{"Name":"branch","Value":"${{ github.ref_name }}"},{"Name":"workflow","Value":"${{ env.CALLER_WORKFLOW_NAME }}"}]'
+          metric_data="{\"MetricName\":\"Failure\",\"Value\":$failure,\"Dimensions\":$dimensions}"
+          if [ "${{ inputs.publish-dependency-error }}" = "true" ]; then
+            metric_data="$metric_data,{\"MetricName\":\"DependencyError\",\"Value\":$dependency_error,\"Dimensions\":$dimensions}"
+          fi
+          # One call, so Failure and DependencyError are published together or not at all
+          aws cloudwatch put-metric-data --namespace 'ADOT/GitHubActions' \
+          --metric-data "[$metric_data]" \
+          --region ${{ env.E2E_TEST_AWS_REGION }}
