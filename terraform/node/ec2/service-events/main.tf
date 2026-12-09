@@ -145,6 +145,8 @@ resource "null_resource" "main_service_setup" {
 
       # Install the specified Node.js version, or use the system's version if 'none'
       if [[ "${var.language_version}" != "none" ]]; then
+        # Node.js 26+ release binaries need libatomic, which the AL2023 minimal AMI lacks
+        sudo yum install libatomic -y
         nvm install ${var.language_version}
         nvm use ${var.language_version}
       else
