@@ -167,6 +167,15 @@ jobs:
         timeout-minutes: 5
         run: kubectl get namespace | awk '/^ns-[0-9]+-[0-9]+/{print $1}' | xargs kubectl delete namespace
 
+      - name: Use pre-provisioned IRSA role for the sample app if present
+        run: |
+          SA_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-s3-read" --query Role.Arn --output text 2>/dev/null || echo "")
+          if [ -n "$SA_ROLE_ARN" ] && [ "$SA_ROLE_ARN" != "None" ]; then
+            echo "SA_ROLE_FLAGS=--attach-role-arn ${SA_ROLE_ARN}" >> "$GITHUB_ENV"
+          else
+            echo "SA_ROLE_FLAGS=--role-name eks-s3-access-${{ env.TESTING_ID }} --attach-policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess" >> "$GITHUB_ENV"
+          fi
+
       - name: Create role for AWS access from the sample app
         id: create_service_account
         uses: ./.github/workflows/actions/execute_and_retry
@@ -175,8 +184,7 @@ jobs:
           --name service-account-${{ env.TESTING_ID }} \
           --namespace ${{ env.SAMPLE_APP_NAMESPACE }} \
           --cluster ${{ env.CLUSTER_NAME }} \
-          --role-name eks-s3-access-${{ env.TESTING_ID }} \
-          --attach-policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess \
+          ${{ env.SA_ROLE_FLAGS }} \
           --region ${{ env.E2E_TEST_AWS_REGION }} \
           --approve"
           cleanup: "eksctl delete iamserviceaccount \
@@ -206,6 +214,12 @@ jobs:
         run: |
             echo MAIN_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.PYTHON_MAIN_SAMPLE_APP_IMAGE }}:v${{ env.PYTHON_VERSION }}" >> "$GITHUB_ENV"
             echo REMOTE_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.PYTHON_REMOTE_SAMPLE_APP_IMAGE }}:v${{ env.PYTHON_VERSION }}" >> "$GITHUB_ENV"
+
+      - name: Use pre-provisioned CloudWatch agent IRSA role if present
+        run: |
+          CW_AGENT_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-cw-agent" --query Role.Arn --output text 2>/dev/null || echo "")
+          if [ "$CW_AGENT_ROLE_ARN" = "None" ]; then CW_AGENT_ROLE_ARN=""; fi
+          echo "CW_AGENT_ROLE_ARN=${CW_AGENT_ROLE_ARN}" >> "$GITHUB_ENV"
 
       - name: Deploy sample app via terraform and wait for the endpoint to come online
         id: deploy-python-app

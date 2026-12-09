@@ -47,6 +47,9 @@ module "hello-lambda-function" {
 
   tracing_mode = var.tracing_mode
 
+  create_role = var.lambda_role_arn == ""
+  lambda_role = var.lambda_role_arn
+
   attach_policy_statements = true
   policy_statements = {
     s3 = {
@@ -78,11 +81,13 @@ resource "aws_cloudwatch_log_stream" "otlp_logs" {
 }
 
 resource "aws_iam_role_policy_attachment" "hello-lambda-cloudwatch" {
+  count      = var.lambda_role_arn == "" ? 1 : 0
   role       = module.hello-lambda-function.lambda_function_name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "test_xray" {
+  count      = var.lambda_role_arn == "" ? 1 : 0
   role       = module.hello-lambda-function.lambda_function_name
   policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
 }

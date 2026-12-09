@@ -45,3 +45,9 @@ variable "lite_sdk" {
   description = "When true, deploy with the lite SDK (fast start) configuration instead of the full SDK"
   default     = false
 }
+
+variable "lambda_role_arn" {
+  type        = string
+  description = "ARN of a pre-provisioned Lambda execution role. When empty, the module creates a role for the function."
+  default     = ""
+}

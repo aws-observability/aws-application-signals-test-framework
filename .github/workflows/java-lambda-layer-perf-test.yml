@@ -54,6 +54,13 @@ jobs:
         echo "ADOT Java Branch: ${{ env.ADOT_JAVA_BRANCH }}"
         echo "ADOT Java Commit Hash: $(git rev-parse HEAD)"
 
+    - name: Use pre-provisioned Lambda execution role if present
+      run: |
+        LAMBDA_ROLE_ARN=$(aws iam get-role --role-name E2ETestLambdaExecutionRole --query Role.Arn --output text 2>/dev/null || echo "")
+        echo "LAMBDA_ROLE_ARN=${LAMBDA_ROLE_ARN}" >> "$GITHUB_ENV"
+        # TF_VAR_ is ignored by terraform configs that do not declare lambda_role_arn.
+        echo "TF_VAR_lambda_role_arn=${LAMBDA_ROLE_ARN}" >> "$GITHUB_ENV"
+
     - name: Setup Terraform
       uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd #v3.1.2
     

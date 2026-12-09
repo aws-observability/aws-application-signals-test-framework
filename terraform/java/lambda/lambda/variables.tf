@@ -39,3 +39,9 @@ variable "layer_artifacts_directory" {
   default     = "./layer_artifacts"
   description = "Lambda layer and function artifacts directory"
 }
+
+variable "lambda_role_arn" {
+  type        = string
+  description = "ARN of a pre-provisioned Lambda execution role. When empty, the module creates a role for the function."
+  default     = ""
+}
