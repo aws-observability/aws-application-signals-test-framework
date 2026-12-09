@@ -1,46 +1,87 @@
-## Temporary cross-language dispatch caller for DI E2E version-matrix validation.
-## DO NOT MERGE — drop this file before finalizing the PR.
+## Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+## SPDX-License-Identifier: Apache-2.0
+
+## TEMPORARY - DO NOT MERGE. Restore main's test.yml before finalizing the PR.
+## E2E validation of Node.js 26 and Python 3.15 against -delete-me test artifacts.
 name: Test
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - node26-python315-e2e
 
 permissions:
   id-token: write
   contents: read
 
 jobs:
-  python-adot-di:
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
-    uses: ./.github/workflows/python-ec2-adot-di-test.yml
+  node-ec2-default:
+    uses: ./.github/workflows/node-ec2-default-test.yml
     secrets: inherit
     with:
       aws-region: 'us-east-1'
       caller-workflow-name: 'test'
-      python-version: ${{ matrix.python-version }}
+      node-version: '26'
 
-  java-adot-di:
-    strategy:
-      fail-fast: false
-      matrix:
-        java-version: ['8', '11', '17', '21', '25']
-    uses: ./.github/workflows/java-ec2-adot-di-test.yml
+  python-ec2-default:
+    uses: ./.github/workflows/python-ec2-default-test.yml
     secrets: inherit
     with:
       aws-region: 'us-east-1'
       caller-workflow-name: 'test'
-      java-version: ${{ matrix.java-version }}
+      python-version: '3.15'
 
-  node-adot-di:
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: ['18', '20', '22', '24']
-    uses: ./.github/workflows/node-ec2-adot-di-test.yml
+  node-lambda:
+    uses: ./.github/workflows/node-lambda-test.yml
     secrets: inherit
     with:
       aws-region: 'us-east-1'
       caller-workflow-name: 'test'
-      node-version: ${{ matrix.node-version }}
+      runtime: 'nodejs26.x'
+      layer-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/layer-node26-delete-me.zip'
+      function-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/function-node26-delete-me.zip'
+
+  python-lambda:
+    uses: ./.github/workflows/python-lambda-test.yml
+    secrets: inherit
+    with:
+      aws-region: 'us-east-1'
+      caller-workflow-name: 'test'
+      python-version: '3.15'
+      layer-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/layer-py315-delete-me.zip'
+      function-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/function-py315-delete-me.zip'
+
+  node-eks:
+    uses: ./.github/workflows/node-eks-test.yml
+    secrets: inherit
+    with:
+      aws-region: 'us-east-1'
+      caller-workflow-name: 'test'
+      test-cluster-name: 'e2e-node-adot-test'
+      sample-app-image-tag: 'v26-delete-me'
+
+  node-ecs:
+    uses: ./.github/workflows/node-ecs-test.yml
+    secrets: inherit
+    with:
+      aws-region: 'us-east-1'
+      caller-workflow-name: 'test'
+      sample-app-image-tag: 'v26-delete-me'
+
+  python-eks:
+    uses: ./.github/workflows/python-eks-test.yml
+    secrets: inherit
+    with:
+      aws-region: 'us-east-1'
+      caller-workflow-name: 'test'
+      test-cluster-name: 'e2e-python-adot-test'
+      python-version: '3.15'
+      sample-app-image-tag: 'v3.15-delete-me'
+
+  python-ecs:
+    uses: ./.github/workflows/python-ecs-test.yml
+    secrets: inherit
+    with:
+      aws-region: 'us-east-1'
+      caller-workflow-name: 'test'
+      python-version: '3.15'
+      sample-app-image-tag: 'v3.15-delete-me'

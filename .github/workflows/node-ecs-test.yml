@@ -25,6 +25,11 @@ on:
       cwagent-image-name:
         required: false
         type: string
+      sample-app-image-tag:
+        description: "TEST ONLY - drop before merge. Overrides the sample app image tag."
+        required: false
+        type: string
+        default: ''
     outputs:
       job-started:
         value: ${{ jobs.node-ecs.outputs.job-started }}
@@ -129,8 +134,8 @@ jobs:
 
       - name: Set Sample App Image
         run: |
-          echo MAIN_SAMPLE_APP_IMAGE_URI="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.NODE_MAIN_SAMPLE_APP_IMAGE }}" >> "$GITHUB_ENV"
-          echo REMOTE_SAMPLE_APP_IMAGE_URI="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.NODE_REMOTE_SAMPLE_APP_IMAGE }}" >> "$GITHUB_ENV"
+          echo MAIN_SAMPLE_APP_IMAGE_URI="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.NODE_MAIN_SAMPLE_APP_IMAGE }}${{ inputs.sample-app-image-tag && format(':{0}', inputs.sample-app-image-tag) || '' }}" >> "$GITHUB_ENV"
+          echo REMOTE_SAMPLE_APP_IMAGE_URI="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.NODE_REMOTE_SAMPLE_APP_IMAGE }}${{ inputs.sample-app-image-tag && format(':{0}', inputs.sample-app-image-tag) || '' }}" >> "$GITHUB_ENV"
 
       - name: Set ADOT Node image environment variable
         run: |

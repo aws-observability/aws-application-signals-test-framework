@@ -28,6 +28,16 @@ on:
         required: false
         default: '@aws/aws-distro-opentelemetry-node-autoinstrumentation'
         type: string
+      layer-artifact-uri:
+        description: "TEST ONLY - drop before merge. S3 URI of the layer zip; overrides the staging bucket key."
+        required: false
+        type: string
+        default: ''
+      function-artifact-uri:
+        description: "TEST ONLY - drop before merge. S3 URI of the function zip; overrides the staging bucket key."
+        required: false
+        type: string
+        default: ''
     outputs:
       job-started:
         value: ${{ jobs.node-lambda-default.outputs.job-started }}
@@ -115,8 +125,8 @@ jobs:
 
       - name: Download Lambda Layer and Function artifacts for E2E Test
         run: |
-          aws s3 cp s3://${{ env.STAGING_S3_BUCKET }}/layer-${{ github.run_id }}.zip ${{ env.ARTIFACTS_DIR }}/layer.zip |
-          aws s3 cp s3://${{ env.STAGING_S3_BUCKET }}/function-${{ github.run_id }}.zip ${{ env.ARTIFACTS_DIR }}/jsfunction.zip
+          aws s3 cp ${{ inputs.layer-artifact-uri || format('s3://{0}/layer-{1}.zip', env.STAGING_S3_BUCKET, github.run_id) }} ${{ env.ARTIFACTS_DIR }}/layer.zip |
+          aws s3 cp ${{ inputs.function-artifact-uri || format('s3://{0}/function-{1}.zip', env.STAGING_S3_BUCKET, github.run_id) }} ${{ env.ARTIFACTS_DIR }}/jsfunction.zip
 
       - name: Set up terraform
         uses: ./.github/workflows/actions/execute_and_retry

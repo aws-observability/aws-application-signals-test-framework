@@ -33,6 +33,11 @@ on:
       cw-agent-operator-tag:
         required: false
         type: string
+      sample-app-image-tag:
+        description: "TEST ONLY - drop before merge. Overrides the sample app image tag."
+        required: false
+        type: string
+        default: ''
     outputs:
       job-started:
         value: ${{ jobs.python-eks.outputs.job-started }}
@@ -204,8 +209,8 @@ jobs:
 
       - name: Set Sample App Image
         run: |
-            echo MAIN_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.PYTHON_MAIN_SAMPLE_APP_IMAGE }}:v${{ env.PYTHON_VERSION }}" >> "$GITHUB_ENV"
-            echo REMOTE_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.PYTHON_REMOTE_SAMPLE_APP_IMAGE }}:v${{ env.PYTHON_VERSION }}" >> "$GITHUB_ENV"
+            echo MAIN_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.PYTHON_MAIN_SAMPLE_APP_IMAGE }}:${{ inputs.sample-app-image-tag || format('v{0}', env.PYTHON_VERSION) }}" >> "$GITHUB_ENV"
+            echo REMOTE_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.PYTHON_REMOTE_SAMPLE_APP_IMAGE }}:${{ inputs.sample-app-image-tag || format('v{0}', env.PYTHON_VERSION) }}" >> "$GITHUB_ENV"
 
       - name: Deploy sample app via terraform and wait for the endpoint to come online
         id: deploy-python-app
