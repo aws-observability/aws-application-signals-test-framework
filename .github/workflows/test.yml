@@ -14,14 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  node-ec2-default:
-    uses: ./.github/workflows/node-ec2-default-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      node-version: '26'
-
   python-ec2-default:
     uses: ./.github/workflows/python-ec2-default-test.yml
     secrets: inherit
@@ -29,59 +21,3 @@ jobs:
       aws-region: 'us-east-1'
       caller-workflow-name: 'test'
       python-version: '3.15'
-
-  node-lambda:
-    uses: ./.github/workflows/node-lambda-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      runtime: 'nodejs26.x'
-      layer-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/layer-node26-delete-me.zip'
-      function-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/function-node26-delete-me.zip'
-
-  python-lambda:
-    uses: ./.github/workflows/python-lambda-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      python-version: '3.15'
-      layer-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/layer-py315-delete-me.zip'
-      function-artifact-uri: 's3://adot-main-build-staging-jar/apm-telegen-3483-delete-me/function-py315-delete-me.zip'
-
-  node-eks:
-    uses: ./.github/workflows/node-eks-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      test-cluster-name: 'e2e-node-adot-test'
-      sample-app-image-tag: 'v26-delete-me'
-
-  node-ecs:
-    uses: ./.github/workflows/node-ecs-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      sample-app-image-tag: 'v26-delete-me'
-
-  python-eks:
-    uses: ./.github/workflows/python-eks-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      test-cluster-name: 'e2e-python-adot-test'
-      python-version: '3.15'
-      sample-app-image-tag: 'v3.15-delete-me'
-
-  python-ecs:
-    uses: ./.github/workflows/python-ecs-test.yml
-    secrets: inherit
-    with:
-      aws-region: 'us-east-1'
-      caller-workflow-name: 'test'
-      python-version: '3.15'
-      sample-app-image-tag: 'v3.15-delete-me'
