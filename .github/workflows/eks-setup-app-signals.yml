@@ -103,6 +103,7 @@ jobs:
           CW_AGENT_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-cw-agent" --query Role.Arn --output text 2>/dev/null || echo "")
           if [ "$CW_AGENT_ROLE_ARN" = "None" ]; then CW_AGENT_ROLE_ARN=""; fi
           echo "CW_AGENT_ROLE_ARN=${CW_AGENT_ROLE_ARN}" >> "$GITHUB_ENV"
+          if [ -n "$CW_AGENT_ROLE_ARN" ]; then echo "✅ Using pre-provisioned role: ${CW_AGENT_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "⚠️ Pre-provisioned role ${CLUSTER_NAME}-irsa-cw-agent not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Install Application Signals (addon + cloudwatch-agent IRSA)
         working-directory: enablement-script

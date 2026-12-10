@@ -157,8 +157,10 @@ jobs:
           SA_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-s3-read" --query Role.Arn --output text 2>/dev/null || echo "")
           if [ -n "$SA_ROLE_ARN" ] && [ "$SA_ROLE_ARN" != "None" ]; then
             echo "SA_ROLE_FLAGS=--attach-role-arn ${SA_ROLE_ARN}" >> "$GITHUB_ENV"
+            echo "✅ Using pre-provisioned role: ${SA_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "SA_ROLE_FLAGS=--role-name eks-s3-access-${{ env.TESTING_ID }} --attach-policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess" >> "$GITHUB_ENV"
+            echo "⚠️ Pre-provisioned role ${CLUSTER_NAME}-irsa-s3-read not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Create role for AWS access from the sample app
