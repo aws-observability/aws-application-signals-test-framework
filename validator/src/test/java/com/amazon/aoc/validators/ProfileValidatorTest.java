@@ -149,7 +149,7 @@ public class ProfileValidatorTest {
   public void testShippedJavaEc2ProfilerConfigsLoad() throws Exception {
     String[] configs = {
       "wall-profile", "operation-label", "thread-state-label",
-      "app-stack-frames", "alloc-space-profile", "alloc-objects-profile",
+      "app-stack-frames", "app-controller-frames", "alloc-space-profile", "alloc-objects-profile",
       "operation-attribution", "rotation-windows", "cpu-profile", "cpu-operation-label",
       "cpu-no-thread-state", "unsampled-operation-label", "identity", "cpu-identity",
       "unsampled-identity", "none-wall-profile", "none-operation-attribution", "thread-count",
@@ -939,7 +939,8 @@ public class ProfileValidatorTest {
     java.util.List<String> reportOnly =
         Arrays.asList(
             "data-integrity", "unsampled-data-integrity", "none-data-integrity",
-            "cpu-data-integrity", "rotation-windows", "unsampled-operation-label");
+            "cpu-data-integrity", "rotation-windows", "unsampled-operation-label",
+            "app-controller-frames");
     for (String name : reportOnly) {
       ProfileValidator.ExpectedProfile expected = shippedExpected(name);
       assertEquals("true", expected.getReportOnly(), name);
@@ -952,7 +953,7 @@ public class ProfileValidatorTest {
     for (String name :
         new String[] {
           "operation-attribution", "hotspots", "thread-count", "identity", "trace-correlation",
-          "unsampled-no-trace-link"
+          "unsampled-no-trace-link", "app-stack-frames"
         }) {
       assertNull(shippedExpected(name).getReportOnly(), name);
     }

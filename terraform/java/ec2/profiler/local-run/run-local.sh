@@ -147,7 +147,7 @@ echo "Deploy-time context: $(cat "$WORK_DIR/profiler-context.json")"
 # ---- Run the checks (same list, services and order as java-ec2-profiler-test.yml) ----
 # Phase 1 uses the deploy-time context. Then the export accounting is taken (what each agent
 # exported so far, and the collector's delivery counters), and phase 2 checks against it.
-PHASE1_CHECKS="wall-profile: operation-label: thread-state-label: app-stack-frames: operation-attribution:
+PHASE1_CHECKS="wall-profile: operation-label: thread-state-label: app-stack-frames: app-controller-frames: operation-attribution:
 trace-correlation: hotspots: alloc-space-profile: alloc-objects-profile: rotation-windows: identity:
 cpu-profile:-cpu cpu-operation-label:-cpu cpu-no-thread-state:-cpu cpu-hotspots:-cpu cpu-identity:-cpu
 unsampled-operation-label:-unsampled unsampled-identity:-unsampled

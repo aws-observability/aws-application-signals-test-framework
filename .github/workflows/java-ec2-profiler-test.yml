@@ -22,11 +22,13 @@
 #                           context), only the samples linked to one request's trace ID hold that
 #                           route's handler and not the other route's
 #   - hot spots             each route's handler accounts for at least a set share of that
-#                           route's samples (also on the -cpu service's cpu samples)
+#                           route's samples (also on the -cpu service's cpu samples). awssdkCall's
+#                           bar is lower (80%): ~10% of that route's wall time is Spring/Tomcat
+#                           dispatch, the profiler's own allocation trap and socket writes
 #   - thread.state label    wall samples carry both RUNNABLE and SLEEPING
-#   - app stack frames      the flame graph contains the controller and native (start_thread)
-#                           frames, no library-qualified names (libc.so.6.start_thread) and no
-#                           per-run lambda suffixes (Foo$$Lambda/0x...)
+#   - app stack frames      the flame graph contains the native (start_thread) frame, no
+#                           library-qualified names (libc.so.6.start_thread) and no per-run lambda
+#                           suffixes (Foo$$Lambda/0x...)
 #   - alloc_space profile   {alloc_space, bytes} profile with at least 10 MiB
 #   - alloc_objects profile {alloc_objects, count} profile with at least 10 objects
 #   - identity              the service's samples carry exactly its own JVM's process.pid, the
@@ -45,6 +47,10 @@
 # passes either way, retrying for about a minute instead of ten):
 #   - sustained rotation    data in >=3 consecutive 5-minute buckets (CloudWatch Profiles' query
 #                           resolution). Slow: needs more than 5 minutes of data.
+#   - controller frames     the service-wide wall flame graph contains the controller frames.
+#                           CloudWatch truncates that graph to a few hundred names (max_nodes is
+#                           ignored), folding the controller frames into 'other' next to idle
+#                           threads. operation attribution enforces the same frames per route.
 #   - unsampled operation   the -unsampled service's operation label and attribution. CloudWatch's
 #     label/attribution     flame graph drops the deep frames of samples without a trace link.
 #   - data integrity        CloudWatch's total over exactly the exported windows matches what the
@@ -376,6 +382,19 @@ jobs:
         id: app-stack-frames-validation
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: ./gradlew validator:run --args="-c java/ec2/profiler/app-stack-frames-validation.yml
+          --testing-id ${{ env.TESTING_ID }}
+          --endpoint http://${{ env.MAIN_SERVICE_ENDPOINT }}
+          --region ${{ env.E2E_TEST_AWS_REGION }}
+          --service-name ${{ env.SERVICE_NAME }}
+          --instance-ami ${{ env.EC2_INSTANCE_AMI }}
+          --instance-id ${{ env.MAIN_SERVICE_INSTANCE_ID }}
+          --profiles-role-arn '$PROFILES_ROLE_ARN'
+          --rollup"
+
+      - name: Report controller frames in the service flame graph (NOT ENFORCED - known CloudWatch issue)
+        id: app-controller-frames-validation
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
+        run: ./gradlew validator:run --args="-c java/ec2/profiler/app-controller-frames-validation.yml
           --testing-id ${{ env.TESTING_ID }}
           --endpoint http://${{ env.MAIN_SERVICE_ENDPOINT }}
           --region ${{ env.E2E_TEST_AWS_REGION }}
@@ -744,6 +763,7 @@ jobs:
             "${{ steps.operation-label-validation.outcome }}" \
             "${{ steps.thread-state-label-validation.outcome }}" \
             "${{ steps.app-stack-frames-validation.outcome }}" \
+            "${{ steps.app-controller-frames-validation.outcome }}" \
             "${{ steps.operation-attribution-validation.outcome }}" \
             "${{ steps.trace-correlation-validation.outcome }}" \
             "${{ steps.hotspots-validation.outcome }}" \
