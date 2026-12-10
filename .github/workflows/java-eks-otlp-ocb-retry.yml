@@ -59,6 +59,8 @@ jobs:
       aws-region: ${{ inputs.aws-region }}
       caller-workflow-name: ${{ inputs.caller-workflow-name }}
       validation-result: ${{ needs.java-eks-otlp-ocb-attempt-1.outputs.validation-result || needs.java-eks-otlp-ocb-attempt-2.outputs.validation-result }}
+      publish-dependency-error: true
+      reached-stage: ${{ needs.java-eks-otlp-ocb-attempt-1.outputs.reached-stage || needs.java-eks-otlp-ocb-attempt-2.outputs.reached-stage }}
 
   publish-metric-attempt-2:
     needs: [ java-eks-otlp-ocb-attempt-1, java-eks-otlp-ocb-attempt-2, publish-metric-attempt-1 ]
@@ -69,3 +71,5 @@ jobs:
       aws-region: ${{ inputs.aws-region }}
       caller-workflow-name: ${{ inputs.caller-workflow-name }}
       validation-result: ${{ needs.java-eks-otlp-ocb-attempt-1.outputs.validation-result || needs.java-eks-otlp-ocb-attempt-2.outputs.validation-result }}
+      publish-dependency-error: true
+      reached-stage: ${{ needs.java-eks-otlp-ocb-attempt-1.outputs.reached-stage || needs.java-eks-otlp-ocb-attempt-2.outputs.reached-stage }}

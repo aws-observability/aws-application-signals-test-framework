@@ -81,6 +81,11 @@ public enum PredefinedExpectedTemplate implements FileConfig {
   JAVA_EC2_DEFAULT_AWS_SDK_CALL_METRIC("/expected-data-template/java/ec2/default/aws-sdk-call-metric.mustache"),
   JAVA_EC2_DEFAULT_AWS_SDK_CALL_TRACE("/expected-data-template/java/ec2/default/aws-sdk-call-trace.mustache"),
 
+    /** Java EC2 Default Custom Metrics Test Case Validations */
+  JAVA_EC2_DEFAULT_AWS_OTEL_CUSTOM_METRIC_V11_23("/expected-data-template/java/ec2/default/aws-otel-custom-metrics-v11-23.mustache"),
+  JAVA_EC2_DEFAULT_AWS_OTEL_CUSTOM_METRIC_V8("/expected-data-template/java/ec2/default/aws-otel-custom-metrics-v8.mustache"),
+  JAVA_EC2_DEFAULT_AWS_OTEL_CUSTOM_METRIC_V25("/expected-data-template/java/ec2/default/aws-otel-custom-metrics-v25.mustache"),
+
   JAVA_EC2_DEFAULT_REMOTE_SERVICE_LOG("/expected-data-template/java/ec2/default/remote-service-log.mustache"),
   JAVA_EC2_DEFAULT_REMOTE_SERVICE_METRIC("/expected-data-template/java/ec2/default/remote-service-metric.mustache"),
   JAVA_EC2_DEFAULT_REMOTE_SERVICE_TRACE("/expected-data-template/java/ec2/default/remote-service-trace.mustache"),
@@ -433,6 +438,9 @@ public enum PredefinedExpectedTemplate implements FileConfig {
   DOTNET_EC2_DEFAULT_CLIENT_CALL_LOG("/expected-data-template/dotnet/ec2/default/client-call-log.mustache"),
   DOTNET_EC2_DEFAULT_CLIENT_CALL_METRIC("/expected-data-template/dotnet/ec2/default/client-call-metric.mustache"),
   DOTNET_EC2_DEFAULT_CLIENT_CALL_TRACE("/expected-data-template/dotnet/ec2/default/client-call-trace.mustache"),
+
+  /** DotNet EC2 Default Custom Metrics Test Case Validations */
+  DOTNET_EC2_DEFAULT_AWS_OTEL_CUSTOM_METRIC("/expected-data-template/dotnet/ec2/default/aws-otel-custom-metrics.mustache"),
 
   /** DotNet EC2 Windows Default Test Case Validations */
   DOTNET_EC2_WINDOWS_DEFAULT_OUTGOING_HTTP_CALL_LOG(

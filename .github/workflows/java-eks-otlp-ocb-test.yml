@@ -37,6 +37,8 @@ on:
         value: ${{ jobs.java-eks-otlp-ocb.outputs.job-started }}
       validation-result:
         value: ${{ jobs.java-eks-otlp-ocb.outputs.validation-result }}
+      reached-stage:
+        value: ${{ jobs.java-eks-otlp-ocb.outputs.reached-stage }}
 
 permissions:
   id-token: write
@@ -65,6 +67,7 @@ jobs:
     outputs:
       job-started: ${{ steps.job-started.outputs.job-started }}
       validation-result: ${{ steps.validation-result.outputs.validation-result }}
+      reached-stage: ${{ steps.setup-complete.outputs.stage || 'setup' }}
     steps:
       - name: Check if the job started
         id: job-started
@@ -88,6 +91,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      # Cache the Gradle distribution and dependencies so each run doesn't download them again.
+      # The cache is best effort, so a failure here must not fail the run.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2 #5.0.0
+        continue-on-error: true
 
       # We initialize Gradlew Daemon early on during the workflow because sometimes initialization
       # fails due to transient issues. If it fails here, then we will try again later before the validators
@@ -143,7 +152,7 @@ jobs:
         uses: ./.github/workflows/actions/execute_and_retry
         with:
           pre-command: 'mkdir ${{ github.workspace }}/eksctl'
-          command: 'curl -sLO "https://github.com/weaveworks/eksctl/releases/latest/download/eksctl_Linux_amd64.tar.gz" 
+          command: 'curl -fsSLO --retry 3 --retry-all-errors --retry-delay 10 "https://github.com/weaveworks/eksctl/releases/latest/download/eksctl_Linux_amd64.tar.gz"
             && tar -xzf eksctl_Linux_amd64.tar.gz -C ${{ github.workspace }}/eksctl && rm eksctl_Linux_amd64.tar.gz'
           cleanup: 'rm -f eksctl_Linux_amd64.tar.gz'
 
@@ -221,6 +230,15 @@ jobs:
             aws eks update-kubeconfig --name ${{ env.CLUSTER_NAME }} --region ${{ env.E2E_TEST_AWS_REGION }}"
           max_retry: 3
           sleep_time: 60
+
+      # The steps above download tools and install cluster components from external sources.
+      # A failure before this point is reported as a dependency error, not a test failure.
+      # Gradle init is allowed to fail above, but the validators need it, so setup only counts as
+      # complete once Gradle has downloaded its distribution and dependencies.
+      - name: Mark setup complete
+        id: setup-complete
+        if: steps.initiate-gradlew.outcome == 'success'
+        run: echo "stage=validation" >> "$GITHUB_OUTPUT"
 
       - name: Deploy sample app via terraform and wait for the endpoint to come online
         id: deploy-sample-app
