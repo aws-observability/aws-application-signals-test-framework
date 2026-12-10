@@ -28,7 +28,7 @@ on:
         description: "JSON array of all supported Python versions, ordered. This job's NodePort offset is python-version's index in this list. Managed here as the single source of truth."
         required: false
         type: string
-        default: '["3.10","3.11","3.12","3.13","3.14"]'
+        default: '["3.10","3.11","3.12","3.13","3.14","3.15"]'
       adot-image-name:
         required: false
         type: string
