@@ -653,6 +653,23 @@ jobs:
             exit 1
           fi
 
+      # The collector's export errors are only in collector.out on the instance, which Terraform
+      # destroys at the end of the job, so print them while the instance is still up.
+      - name: Print the collector's export errors
+        if: ${{ !cancelled() && steps.collector-delivery-validation.outcome == 'failure' }}
+        working-directory: terraform/java/ec2/profiler
+        run: |
+          key="$RUNNER_TEMP/profiler-ssh-key.pem"
+          trap 'rm -f "$key"' EXIT
+          terraform output -raw ssh_private_key > "$key"
+          chmod 600 "$key"
+          ssh -i "$key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "ec2-user@$(terraform output -raw main_service_public_ip)" \
+            'echo "--- error lines (last 50) ---"
+             grep -iE "error|fail|drop|reject|throttl|exhaust|limit" collector.out | tail -n 50 | cut -c1-2000
+             echo "--- last 20 lines ---"
+             tail -n 20 collector.out | cut -c1-2000'
+
       - name: Validate thread count (wall samples cover the JVM's threads)
         id: thread-count-validation
         if: ${{ !cancelled() && steps.export-accounting.outcome == 'success' }}
