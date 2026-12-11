@@ -42,6 +42,6 @@ variable "layer_artifacts_directory" {
 
 variable "lambda_role_arn" {
   type        = string
-  description = "ARN of a pre-provisioned Lambda execution role. When empty, the module creates a role for the function."
+  description = "ARN of a pre-provisioned Lambda execution role. When empty, the module creates a role for the function. When set, the role must trust lambda.amazonaws.com and grant what the created role would get: s3:ListAllMyBuckets on *, the AWSLambdaBasicExecutionRole managed policy (CloudWatch Logs) and the AWSXRayDaemonWriteAccess managed policy (X-Ray)."
   default     = ""
 }

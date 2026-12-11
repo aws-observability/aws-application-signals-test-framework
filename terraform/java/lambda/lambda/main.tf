@@ -42,6 +42,9 @@ module "hello-lambda-function" {
 
   tracing_mode = var.tracing_mode
 
+  # When lambda_role_arn is set, no role is created and the policy_statements below and the
+  # policy attachments at the end of this file are skipped. The pre-provisioned role must grant them
+  # itself (see the lambda_role_arn description in variables.tf).
   create_role = var.lambda_role_arn == ""
   lambda_role = var.lambda_role_arn
 

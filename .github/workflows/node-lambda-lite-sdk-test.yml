@@ -102,6 +102,8 @@ jobs:
 
       - name: Use pre-provisioned Lambda execution role if present
         run: |
+          # E2ETestLambdaExecutionRole must trust lambda.amazonaws.com and grant s3:ListAllMyBuckets + s3:ListBucket on *,
+          # AWSLambdaBasicExecutionRole and AWSXRayDaemonWriteAccess (see lambda_role_arn in terraform/*/lambda/lambda/variables.tf).
           LAMBDA_ROLE_ARN=$(aws iam get-role --role-name E2ETestLambdaExecutionRole --query Role.Arn --output text 2>/dev/null || echo "")
           echo "LAMBDA_ROLE_ARN=${LAMBDA_ROLE_ARN}" >> "$GITHUB_ENV"
           if [ -n "$LAMBDA_ROLE_ARN" ]; then echo "✅ Using pre-provisioned role: ${LAMBDA_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "⚠️ Pre-provisioned role E2ETestLambdaExecutionRole not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"; fi
