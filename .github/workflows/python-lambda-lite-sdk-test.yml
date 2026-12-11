@@ -116,6 +116,14 @@ jobs:
           role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/${{ env.E2E_TEST_ROLE_NAME }}
           aws-region: ${{ env.E2E_TEST_AWS_REGION }}
 
+      - name: Use pre-provisioned Lambda execution role if present
+        run: |
+          # E2ETestLambdaExecutionRole must trust lambda.amazonaws.com and grant s3:ListAllMyBuckets + s3:ListBucket on *,
+          # AWSLambdaBasicExecutionRole and AWSXRayDaemonWriteAccess (see lambda_role_arn in terraform/*/lambda/lambda/variables.tf).
+          LAMBDA_ROLE_ARN=$(aws iam get-role --role-name E2ETestLambdaExecutionRole --query Role.Arn --output text 2>/dev/null || echo "")
+          echo "LAMBDA_ROLE_ARN=${LAMBDA_ROLE_ARN}" >> "$GITHUB_ENV"
+          if [ -n "$LAMBDA_ROLE_ARN" ]; then echo "✅ Using pre-provisioned role: ${LAMBDA_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "⚠️ Pre-provisioned role E2ETestLambdaExecutionRole not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+
       - name: Set Lambda Layer artifact directory path
         run: echo ARTIFACTS_DIR="${{ github.workspace }}/lambda_artifacts" >> "$GITHUB_ENV"
 
@@ -158,7 +166,8 @@ jobs:
           -var="sdk_layer_name=${{ env.TERRAFORM_LAMBDA_LAYER_NAME }}"
           -var="function_name=${{env.TERRAFORM_LAMBDA_FUNCTION_NAME}}"
           -var="layer_artifacts_directory=${{ env.ARTIFACTS_DIR }}"
-          -var="region=${{ env.E2E_TEST_AWS_REGION }}"'
+          -var="region=${{ env.E2E_TEST_AWS_REGION }}"
+          -var="lambda_role_arn=${{ env.LAMBDA_ROLE_ARN }}"'
           max_retry: 6
           sleep_time: 60
 
@@ -224,6 +233,7 @@ jobs:
           -var="sdk_layer_name=${{ env.TERRAFORM_LAMBDA_LAYER_NAME }}"
           -var="function_name=${{env.TERRAFORM_LAMBDA_FUNCTION_NAME}}"
           -var="layer_artifacts_directory=${{ env.ARTIFACTS_DIR }}"
-          -var="region=${{ env.E2E_TEST_AWS_REGION }}"'
+          -var="region=${{ env.E2E_TEST_AWS_REGION }}"
+          -var="lambda_role_arn=${{ env.LAMBDA_ROLE_ARN }}"'
           max_retry: 3
           sleep_time: 60
