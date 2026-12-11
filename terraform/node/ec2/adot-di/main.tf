@@ -107,7 +107,7 @@ resource "null_resource" "main_service_setup" {
       <<-EOF
       set -o errexit
 
-      sudo yum install unzip wget tmux aws-cli -y
+      sudo yum install unzip wget tmux aws-cli libatomic -y
 
       # Install nvm
       wget -qO- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash

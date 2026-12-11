@@ -1,0 +1,8 @@
+{
+  "profileType": "^[^:]+:wall:nanoseconds:",
+  "functions": [
+    "^com\\.amazon\\.sampleapp\\.FrontendServiceController\\."
+  ],
+  "reportOnly": "true",
+  "reportOnlyReason": "Not enforced (known CloudWatch issue): CloudWatch truncates the service-wide wall flame graph to a few hundred names and folds the rest into 'other' (max_nodes is ignored), so the controller frames, a small share of wall time next to idle threads, are often folded away although the agent sends them. operation-attribution checks the same frames per route. Remove reportOnly once CloudWatch Profiles fixes this."
+}
