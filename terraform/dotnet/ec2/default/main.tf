@@ -39,6 +39,9 @@ resource "aws_key_pair" "aws_ssh_key" {
 locals {
   ssh_key_name        = aws_key_pair.aws_ssh_key.key_name
   private_key_content = tls_private_key.ssh_key.private_key_pem
+  instance_type       = var.cpu_architecture == "arm64" ? "t4g.small" : "t3.small"
+  # Directory of the native profiler inside the ADOT distro zip
+  profiler_dir = var.cpu_architecture == "arm64" ? "linux-arm64" : "linux-x64"
 }
 
 data "aws_ami" "ami" {
@@ -46,7 +49,7 @@ data "aws_ami" "ami" {
   most_recent = true
   filter {
     name   = "name"
-    values = ["al2023-ami-minimal-*-x86_64"]
+    values = ["al2023-ami-minimal-*-${var.cpu_architecture}"]
   }
   filter {
     name   = "state"
@@ -54,7 +57,7 @@ data "aws_ami" "ami" {
   }
   filter {
     name   = "architecture"
-    values = ["x86_64"]
+    values = [var.cpu_architecture]
   }
   filter {
     name   = "image-type"
@@ -79,7 +82,7 @@ data "aws_ami" "ami" {
 
 resource "aws_instance" "main_service_instance" {
   ami                                  = data.aws_ami.ami.id # Amazon Linux 2 (free tier)
-  instance_type                        = "t3.small"
+  instance_type                        = local.instance_type
   key_name                             = local.ssh_key_name
   iam_instance_profile                 = "APP_SIGNALS_EC2_TEST_ROLE"
   vpc_security_group_ids               = [aws_default_vpc.default.default_security_group_id]
@@ -150,7 +153,7 @@ resource "null_resource" "main_service_setup" {
       dotnet build
       export CORECLR_ENABLE_PROFILING=1
       export CORECLR_PROFILER={918728DD-259F-4A6A-AC2B-B85E1B658318}
-      export CORECLR_PROFILER_PATH=$current_dir/dotnet-distro/linux-x64/OpenTelemetry.AutoInstrumentation.Native.so
+      export CORECLR_PROFILER_PATH=$current_dir/dotnet-distro/${local.profiler_dir}/OpenTelemetry.AutoInstrumentation.Native.so
       export DOTNET_ADDITIONAL_DEPS=$current_dir/dotnet-distro/AdditionalDeps
       export DOTNET_SHARED_STORE=$current_dir/dotnet-distro/store
       export DOTNET_STARTUP_HOOKS=$current_dir/dotnet-distro/net/OpenTelemetry.AutoInstrumentation.StartupHook.dll
@@ -202,7 +205,7 @@ resource "null_resource" "main_service_setup" {
 
 resource "aws_instance" "remote_service_instance" {
   ami                                  = data.aws_ami.ami.id # Amazon Linux 2 (free tier)
-  instance_type                        = "t3.small"
+  instance_type                        = local.instance_type
   key_name                             = local.ssh_key_name
   iam_instance_profile                 = "APP_SIGNALS_EC2_TEST_ROLE"
   vpc_security_group_ids               = [aws_default_vpc.default.default_security_group_id]
@@ -273,7 +276,7 @@ resource "null_resource" "remote_service_setup" {
       dotnet build
       export CORECLR_ENABLE_PROFILING=1
       export CORECLR_PROFILER={918728DD-259F-4A6A-AC2B-B85E1B658318}
-      export CORECLR_PROFILER_PATH=$current_dir/dotnet-distro/linux-x64/OpenTelemetry.AutoInstrumentation.Native.so
+      export CORECLR_PROFILER_PATH=$current_dir/dotnet-distro/${local.profiler_dir}/OpenTelemetry.AutoInstrumentation.Native.so
       export DOTNET_ADDITIONAL_DEPS=$current_dir/dotnet-distro/AdditionalDeps
       export DOTNET_SHARED_STORE=$current_dir/dotnet-distro/store
       export DOTNET_STARTUP_HOOKS=$current_dir/dotnet-distro/net/OpenTelemetry.AutoInstrumentation.StartupHook.dll

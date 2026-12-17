@@ -40,3 +40,11 @@ variable "get_cw_agent_rpm_command" {
 variable "language_version" {
   default = "8.0"
 }
+
+variable "cpu_architecture" {
+  default = "x86_64"
+  validation {
+    condition     = contains(["x86_64", "arm64"], var.cpu_architecture)
+    error_message = "cpu_architecture must be x86_64 or arm64."
+  }
+}
