@@ -63,10 +63,21 @@ jobs:
     - name: Setup AWS Lambda Tools
       run: dotnet tool install -g Amazon.Lambda.Tools
 
+    - name: Use pre-provisioned Lambda execution role if present
+      run: |
+        LAMBDA_ROLE_ARN=$(aws iam get-role --role-name E2ETestLambdaExecutionRole --query Role.Arn --output text 2>/dev/null || echo "")
+        echo "LAMBDA_ROLE_ARN=${LAMBDA_ROLE_ARN}" >> "$GITHUB_ENV"
+        if [ -n "$LAMBDA_ROLE_ARN" ]; then echo "✅ Using pre-provisioned role: ${LAMBDA_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "⚠️ Pre-provisioned role E2ETestLambdaExecutionRole not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+        # TF_VAR_ is ignored by terraform configs that do not declare lambda_role_arn.
+        echo "TF_VAR_lambda_role_arn=${LAMBDA_ROLE_ARN}" >> "$GITHUB_ENV"
+
     - name: Setup Terraform
       uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd #v3.1.2
 
     - name: Build and Deploy .NET Sample App and Lambda Layer
+      env:
+        # build-and-deploy.sh runs `terraform apply` itself, so pass the role via TF_VAR_.
+        TF_VAR_lambda_role_arn: ${{ env.LAMBDA_ROLE_ARN }}
       run: |
         cd aws-otel-dotnet-instrumentation/sample-applications/lambda-test-apps/SimpleLambdaFunction/
         ./build-and-deploy.sh
