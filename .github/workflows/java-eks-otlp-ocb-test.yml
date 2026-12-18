@@ -218,6 +218,13 @@ jobs:
           echo MAIN_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.JAVA_MAIN_SAMPLE_APP_IMAGE }}:v${{ env.JAVA_VERSION }}" >> "$GITHUB_ENV"
           echo REMOTE_SAMPLE_APP_IMAGE_ARN="${{ env.ACCOUNT_ID }}.dkr.ecr.${{ env.E2E_TEST_AWS_REGION }}.amazonaws.com/${{ env.JAVA_REMOTE_SAMPLE_APP_IMAGE }}:v${{ env.JAVA_VERSION }}" >> "$GITHUB_ENV"
 
+      - name: Use pre-provisioned OTel collector IRSA role if present
+        run: |
+          OTEL_COLLECTOR_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-otel-collector" --query Role.Arn --output text 2>/dev/null || echo "")
+          if [ "$OTEL_COLLECTOR_ROLE_ARN" = "None" ]; then OTEL_COLLECTOR_ROLE_ARN=""; fi
+          echo "OTEL_COLLECTOR_ROLE_ARN=${OTEL_COLLECTOR_ROLE_ARN}" >> "$GITHUB_ENV"
+          if [ -n "$OTEL_COLLECTOR_ROLE_ARN" ]; then echo "✅ Using pre-provisioned role: ${OTEL_COLLECTOR_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "⚠️ Pre-provisioned role ${CLUSTER_NAME}-irsa-otel-collector not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+
       - name: Install OTel Operator using enablement script
         uses: ./.github/workflows/actions/execute_and_retry
         with:
