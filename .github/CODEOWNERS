@@ -1,0 +1,7 @@
+## Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+## SPDX-License-Identifier: Apache-2.0
+
+# Shared Lambda layer release tooling used by the ADOT language repos' release workflows.
+/.github/workflows/lambda-layer-release.yml @wangzlei
+/.github/actions/check-lambda-layer-size/ @wangzlei
+/.github/CODEOWNERS @wangzlei

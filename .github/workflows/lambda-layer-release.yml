@@ -1,0 +1,289 @@
+## Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+## SPDX-License-Identifier: Apache-2.0
+
+# Reusable workflow that publishes an ADOT Lambda layer to AWS regions and builds the release note.
+# Shared by the ADOT language repos (release-build.yml and region-build-release.yml).
+#
+# The caller builds the layer and uploads it as an artifact in the same run, then calls this
+# workflow with `secrets: inherit`. Callers MUST pin this workflow to a commit SHA, never @main,
+# so a change here does not reach a release until the caller is updated on purpose.
+#
+# Per-region release roles are read from the caller's secrets:
+#   regions in LEGACY_COMMERCIAL_REGIONS -> LAMBDA_LAYER_RELEASE
+#   any other region                     -> <REGION>_LAMBDA_LAYER_RELEASE (dashes replaced by underscores)
+name: Lambda Layer Release
+on:
+  workflow_call:
+    inputs:
+      runner_name:
+        description: "CodeBuild runner project prefix of the caller, e.g. codebuild-adot-js-runner"
+        required: true
+        type: string
+      aws_regions:
+        description: "Comma-separated list of regions to publish the layer to"
+        required: true
+        type: string
+      layer_name:
+        description: "Lambda layer name, e.g. AWSOpenTelemetryDistroJs"
+        required: true
+        type: string
+      layer_artifact_name:
+        description: "Name of the workflow artifact holding the layer zip"
+        required: false
+        type: string
+        default: layer.zip
+      layer_file:
+        description: "File name of the layer zip inside the artifact"
+        required: false
+        type: string
+        default: layer.zip
+      bucket_prefix:
+        description: "Prefix of the temporary S3 bucket used for signing, e.g. nodejs"
+        required: true
+        type: string
+      compatible_runtimes:
+        description: "Space-separated Lambda runtimes, e.g. nodejs20.x nodejs22.x"
+        required: true
+        type: string
+      compatible_architectures:
+        description: "Space-separated Lambda architectures"
+        required: false
+        type: string
+        default: arm64 x86_64
+      layer_description:
+        description: "Lambda layer version description"
+        required: true
+        type: string
+      environment:
+        description: "GitHub environment of the caller repo for the publish job, e.g. Release. Empty for none."
+        required: false
+        type: string
+        default: ""
+    outputs:
+      layer-note:
+        description: "Markdown table of region to layer ARN, for the GitHub release body"
+        value: ${{ jobs.generate-lambda-release-note.outputs.layer-note }}
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  # Legacy list of commercial regions that use the LAMBDA_LAYER_RELEASE role. New regions should NOT be
+  # added here; they use their own <REGION>_LAMBDA_LAYER_RELEASE secret.
+  LEGACY_COMMERCIAL_REGIONS: us-east-1, us-east-2, us-west-1, us-west-2, ap-south-1, ap-northeast-3, ap-northeast-2, ap-southeast-1, ap-southeast-2, ap-northeast-1, ca-central-1, eu-central-1, eu-west-1, eu-west-2, eu-west-3, eu-north-1, sa-east-1
+  LAYER_NAME: ${{ inputs.layer_name }}
+
+jobs:
+  setup-regions-matrix:
+    runs-on:
+      - ${{ inputs.runner_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - image:ubuntu-8.0
+      - instance-size:small
+    outputs:
+      aws_regions_json: ${{ steps.set-matrix.outputs.aws_regions_json }}
+    steps:
+      - name: Set up regions matrix
+        id: set-matrix
+        env:
+          AWS_REGIONS: ${{ inputs.aws_regions }}
+        run: |
+          IFS=',' read -ra REGIONS <<< "$AWS_REGIONS"
+          MATRIX="["
+          for region in "${REGIONS[@]}"; do
+            trimmed_region=$(echo "$region" | xargs)
+            MATRIX+="\"$trimmed_region\","
+          done
+          MATRIX="${MATRIX%,}]"
+          echo "${MATRIX}"
+          echo "aws_regions_json=${MATRIX}" >> "$GITHUB_OUTPUT"
+
+  publish-layer-prod:
+    runs-on:
+      - ${{ inputs.runner_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - image:ubuntu-8.0
+      - instance-size:large
+    needs: setup-regions-matrix
+    environment: ${{ inputs.environment }}
+    strategy:
+      matrix:
+        aws_region: ${{ fromJson(needs.setup-regions-matrix.outputs.aws_regions_json) }}
+    env:
+      LAYER_FILE: ${{ inputs.layer_file }}
+    steps:
+      - name: role arn
+        env:
+          AWS_REGION_NAME: ${{ matrix.aws_region }}
+        run: |
+          IFS=', ' read -ra LEGACY_COMMERCIAL_REGIONS_ARRAY <<< "$LEGACY_COMMERCIAL_REGIONS"
+          FOUND=false
+          for REGION in "${LEGACY_COMMERCIAL_REGIONS_ARRAY[@]}"; do
+            if [[ "$REGION" == "$AWS_REGION_NAME" ]]; then
+              FOUND=true
+              break
+            fi
+          done
+          if [ "$FOUND" = true ]; then
+            echo "Found ${{ matrix.aws_region }} in LEGACY_COMMERCIAL_REGIONS"
+            SECRET_KEY="LAMBDA_LAYER_RELEASE"
+          else
+            echo "Not found ${{ matrix.aws_region }} in LEGACY_COMMERCIAL_REGIONS"
+            SECRET_KEY="${{ matrix.aws_region }}_LAMBDA_LAYER_RELEASE"
+          fi
+          SECRET_KEY=${SECRET_KEY//-/_}
+          echo "SECRET_KEY=${SECRET_KEY}" >> "$GITHUB_ENV"
+      - uses: aws-actions/configure-aws-credentials@a03048d87541d1d9fcf2ecf528a4a65ba9bd7838 #v5.0.0
+        with:
+          role-to-assume: ${{ secrets[env.SECRET_KEY] }}
+          role-duration-seconds: 1200
+          aws-region: ${{ matrix.aws_region }}
+      - name: Get s3 bucket name for release
+        env:
+          BUCKET_PREFIX: ${{ inputs.bucket_prefix }}
+        run: |
+          echo "BUCKET_NAME=${BUCKET_PREFIX}-lambda-layer-${{ github.run_id }}-${{ matrix.aws_region }}" | tee --append "$GITHUB_ENV"
+      - name: download layer
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 #v5.0.0
+        with:
+          name: ${{ inputs.layer_artifact_name }}
+      - name: Upload to S3 and Sign
+        # A signing failure marks this step as failed but still publishes the (unsigned) layer.
+        continue-on-error: true
+        run: |
+          aws s3 mb "s3://${BUCKET_NAME}"
+          aws s3 cp "$LAYER_FILE" "s3://${BUCKET_NAME}"
+
+          # Sign the layer. Many regions have no signing profile; publish unsigned there by design.
+          PROFILE=$(aws signer list-signing-profiles --query "profiles[?profileName=='ADOTLambdaLayerSigningProfile'].arn" --output text 2>/dev/null)
+          [ -z "$PROFILE" ] && echo "No signing profile found, skipping" && exit 0
+
+          JOB_ID=$(aws signer start-signing-job \
+            --source "s3={bucketName=${BUCKET_NAME},key=${LAYER_FILE},version=null}" \
+            --destination "s3={bucketName=${BUCKET_NAME},prefix=signed-}" \
+            --profile-name ADOTLambdaLayerSigningProfile \
+            --query 'jobId' --output text)
+
+          aws signer wait successful-signing-job --job-id "$JOB_ID"
+
+          SIGNED=$(aws signer describe-signing-job --job-id "$JOB_ID" --query 'signedObject.s3.key' --output text)
+          aws s3 rm "s3://${BUCKET_NAME}/${LAYER_FILE}"
+          aws s3 mv "s3://${BUCKET_NAME}/${SIGNED}" "s3://${BUCKET_NAME}/${LAYER_FILE}"
+      - name: publish
+        env:
+          COMPATIBLE_RUNTIMES: ${{ inputs.compatible_runtimes }}
+          COMPATIBLE_ARCHITECTURES: ${{ inputs.compatible_architectures }}
+          LAYER_DESCRIPTION: ${{ inputs.layer_description }}
+          AWS_REGION_NAME: ${{ matrix.aws_region }}
+        run: |
+          read -ra RUNTIMES <<< "$COMPATIBLE_RUNTIMES"
+          read -ra ARCHITECTURES <<< "$COMPATIBLE_ARCHITECTURES"
+          layerARN=$(
+            aws lambda publish-layer-version \
+              --layer-name "$LAYER_NAME" \
+              --content "S3Bucket=${BUCKET_NAME},S3Key=${LAYER_FILE}" \
+              --compatible-runtimes "${RUNTIMES[@]}" \
+              --compatible-architectures "${ARCHITECTURES[@]}" \
+              --license-info "Apache-2.0" \
+              --description "$LAYER_DESCRIPTION" \
+              --query 'LayerVersionArn' \
+              --output text
+          )
+          echo "$layerARN"
+          echo "LAYER_ARN=${layerARN}" >> "$GITHUB_ENV"
+          mkdir "$LAYER_NAME"
+          echo "$layerARN" > "${LAYER_NAME}/${AWS_REGION_NAME}"
+          cat "${LAYER_NAME}/${AWS_REGION_NAME}"
+      - name: public layer
+        run: |
+          layerVersion=$(
+            aws lambda list-layer-versions \
+              --layer-name "$LAYER_NAME" \
+              --query 'max_by(LayerVersions, &Version).Version'
+          )
+          aws lambda add-layer-version-permission \
+            --layer-name "$LAYER_NAME" \
+            --version-number "$layerVersion" \
+            --principal "*" \
+            --statement-id publish \
+            --action lambda:GetLayerVersion
+      - name: upload layer arn artifact
+        if: ${{ success() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 #v4.6.2
+        with:
+          name: ${{ env.LAYER_NAME }}-${{ matrix.aws_region }}
+          path: ${{ env.LAYER_NAME }}/${{ matrix.aws_region }}
+      - name: clean s3
+        if: always()
+        run: |
+          aws s3 rb --force "s3://${BUCKET_NAME}"
+
+  generate-lambda-release-note:
+    runs-on:
+      - ${{ inputs.runner_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - image:ubuntu-8.0
+      - instance-size:large
+    needs: publish-layer-prod
+    outputs:
+      layer-note: ${{ steps.layer-note.outputs.layer-note }}
+    steps:
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd #v3.1.2
+      - name: download layerARNs
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 #v5.0.0
+        with:
+          pattern: ${{ env.LAYER_NAME }}-*
+          path: ${{ env.LAYER_NAME }}
+          merge-multiple: true
+      - name: show layerARNs
+        run: |
+          for file in "$LAYER_NAME"/*
+          do
+          echo "$file"
+          cat "$file"
+          done
+      - name: generate layer-note
+        id: layer-note
+        working-directory: ${{ env.LAYER_NAME }}
+        run: |
+          {
+            echo "| Region | Layer ARN |"
+            echo "|  ----  | ----  |"
+            for file in *
+            do
+            read -r arn < "$file"
+            echo "|  $file  |  $arn  |"
+            done
+          } >> ../layer-note
+          cd ..
+          {
+            echo "layer-note<<EOF"
+            cat layer-note
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          cat layer-note
+      - name: generate tf layer
+        working-directory: ${{ env.LAYER_NAME }}
+        run: |
+          {
+            echo "locals {"
+            echo "  sdk_layer_arns = {"
+            for file in *
+            do
+            read -r arn < "$file"
+            echo "    \"$file\" = \"$arn\""
+            done
+            echo "  }"
+            echo "}"
+          } >> ../layer_arns.tf
+          cd ..
+          terraform fmt layer_arns.tf
+          cat layer_arns.tf
+      - name: generate layer ARN constants for CDK
+        working-directory: ${{ env.LAYER_NAME }}
+        run: |
+          echo "{" > ../layer_cdk
+          for file in *; do
+            read -r arn < "$file"
+            echo "    \"$file\": \"$arn\"," >> ../layer_cdk
+          done
+          echo "}" >> ../layer_cdk
+          cat ../layer_cdk

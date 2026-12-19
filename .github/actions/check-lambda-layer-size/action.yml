@@ -1,0 +1,51 @@
+## Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+## SPDX-License-Identifier: Apache-2.0
+name: Check Lambda Layer Size
+description: |
+  Compares a newly built Lambda layer zip against the layer.zip of the latest GitHub release of the
+  calling repo. Writes the zip and unzipped sizes, plus the packages that changed the most, to the job
+  summary. Fails when the unzipped size grew by more than the threshold, so the commit that caused it
+  is flagged. Shared by the ADOT language repos; callers MUST pin it to a commit SHA.
+
+inputs:
+  layer_zip:
+    required: true
+    description: 'Path to the newly built Lambda layer zip'
+  group_depth:
+    required: false
+    default: '2'
+    description: 'Path depth used to group layer files into packages in the report'
+  threshold_percent:
+    required: false
+    default: '10'
+    description: 'Max allowed growth of the unzipped layer size, in percent'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Download latest release layer
+      id: baseline
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        BASELINE_DIR=$(mktemp -d)
+        TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+        gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern layer.zip --dir "$BASELINE_DIR"
+        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        echo "zip=$BASELINE_DIR/layer.zip" >> "$GITHUB_OUTPUT"
+    - name: Compare layer sizes
+      shell: bash
+      env:
+        LAYER_ZIP: ${{ inputs.layer_zip }}
+        BASELINE_ZIP: ${{ steps.baseline.outputs.zip }}
+        BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+        GROUP_DEPTH: ${{ inputs.group_depth }}
+        THRESHOLD: ${{ inputs.threshold_percent }}
+      run: |
+        python3 -I "$GITHUB_ACTION_PATH/check_layer_size.py" \
+          --new "$LAYER_ZIP" \
+          --baseline "$BASELINE_ZIP" \
+          --baseline-label "$BASELINE_TAG" \
+          --group-depth "$GROUP_DEPTH" \
+          --threshold "$THRESHOLD"
