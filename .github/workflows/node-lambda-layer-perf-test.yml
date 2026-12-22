@@ -169,6 +169,13 @@ jobs:
         chmod +x lambda-layer-perf-test/lambda-layer-run.sh
         ./lambda-layer-perf-test/lambda-layer-run.sh ${{ matrix.mode }} ${{ env.FUNCTION_NAME }}
 
+    - name: Record Lambda layer size
+      if: matrix.mode == 'full'
+      run: |
+        bash current-repo/lambda-layer-perf-test/layer-size.sh \
+          aws-otel-js-instrumentation/lambda-layer/packages/layer/build/layer.zip \
+          layer_results.txt
+
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
