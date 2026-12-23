@@ -221,16 +221,15 @@ jobs:
         timeout-minutes: 5
         run: kubectl get namespace | awk '/^ns-[0-9]+-[0-9]+/{print $1}' | xargs --no-run-if-empty kubectl delete namespace
 
-      - name: Use pre-provisioned IRSA role for the sample app if present
+      - name: Use pre-provisioned IRSA role for the sample app
         run: |
           SA_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-s3-read" --query Role.Arn --output text 2>/dev/null || echo "")
-          if [ -n "$SA_ROLE_ARN" ] && [ "$SA_ROLE_ARN" != "None" ]; then
-            echo "SA_ROLE_FLAGS=--attach-role-arn ${SA_ROLE_ARN}" >> "$GITHUB_ENV"
-            echo "✅ Using pre-provisioned role: ${SA_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "SA_ROLE_FLAGS=--role-name eks-s3-access-${{ env.TESTING_ID }} --attach-policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess" >> "$GITHUB_ENV"
-            echo "⚠️ Pre-provisioned role ${CLUSTER_NAME}-irsa-s3-read not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -z "$SA_ROLE_ARN" ] || [ "$SA_ROLE_ARN" = "None" ]; then
+            echo "::error::Required IAM role ${CLUSTER_NAME}-irsa-s3-read was not found (or is not readable by the CI role). It is created by AWSPulseEnablementCDK; deploy that stack to this account before running this workflow."
+            exit 1
           fi
+          echo "SA_ROLE_ARN=${SA_ROLE_ARN}" >> "$GITHUB_ENV"
+          echo "✅ Using pre-provisioned role: ${SA_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Create role for AWS access from the sample app
         id: create_service_account
@@ -240,7 +239,7 @@ jobs:
           --name service-account-${{ env.TESTING_ID }} \
           --namespace ${{ env.SAMPLE_APP_NAMESPACE }} \
           --cluster ${{ env.CLUSTER_NAME }} \
-          ${{ env.SA_ROLE_FLAGS }} \
+          --attach-role-arn ${{ env.SA_ROLE_ARN }} \
           --region ${{ env.E2E_TEST_AWS_REGION }} \
           --approve"
           cleanup: "eksctl delete iamserviceaccount \
@@ -266,12 +265,15 @@ jobs:
           max_retry: 6
           sleep_time: 60
 
-      - name: Use pre-provisioned CloudWatch agent IRSA role if present
+      - name: Use pre-provisioned CloudWatch agent IRSA role
         run: |
           CW_AGENT_ROLE_ARN=$(aws iam get-role --role-name "${CLUSTER_NAME}-irsa-cw-agent" --query Role.Arn --output text 2>/dev/null || echo "")
-          if [ "$CW_AGENT_ROLE_ARN" = "None" ]; then CW_AGENT_ROLE_ARN=""; fi
+          if [ -z "$CW_AGENT_ROLE_ARN" ] || [ "$CW_AGENT_ROLE_ARN" = "None" ]; then
+            echo "::error::Required IAM role ${CLUSTER_NAME}-irsa-cw-agent was not found (or is not readable by the CI role). It is created by AWSPulseEnablementCDK; deploy that stack to this account before running this workflow."
+            exit 1
+          fi
           echo "CW_AGENT_ROLE_ARN=${CW_AGENT_ROLE_ARN}" >> "$GITHUB_ENV"
-          if [ -n "$CW_AGENT_ROLE_ARN" ]; then echo "✅ Using pre-provisioned role: ${CW_AGENT_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "⚠️ Pre-provisioned role ${CLUSTER_NAME}-irsa-cw-agent not found; falling back to per-run role creation" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          echo "✅ Using pre-provisioned role: ${CW_AGENT_ROLE_ARN}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy sample app via terraform and install Application Signals
         id: deploy-dotnet-app
